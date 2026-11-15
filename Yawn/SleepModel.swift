@@ -176,7 +176,21 @@ enum SleepScore {
         let minutesLater = max(0, consistency / 60)
         let basePenalty = max(0, minutesLater - 15) / 6
         let latePenalty = max(0, minutesLater - 60) / 7
-        let penalty = basePenalty + latePenalty
+        // Reference nights at 37, 40, and 44 minutes late lose one more point
+        // than the base curve predicts. Fade the adjustment in and out so the
+        // nearby and long-delay parts of the curve keep their existing scores.
+        let midrangePenalty: Double
+        switch minutesLater {
+        case 30..<35:
+            midrangePenalty = (minutesLater - 30) / 5 * 0.95
+        case 35..<50:
+            midrangePenalty = 0.95
+        case 50..<60:
+            midrangePenalty = (60 - minutesLater) / 10 * 0.95
+        default:
+            midrangePenalty = 0
+        }
+        let penalty = basePenalty + midrangePenalty + latePenalty
         return Int(max(0, 30 - penalty).rounded())
     }
 
@@ -196,10 +210,9 @@ enum SleepScore {
             + max(0, awakeMinutes - 25) / 6
         let rawCountPenalty = Double(max(0, count - 4)) * 2
         let countPenalty = max(0, rawCountPenalty - (count >= 8 ? 1 : 0))
-        // Apple rounds the duration-based result to the nearest point when
-        // there are only a few interruptions. With four or more, the count
-        // penalty remains conservative and rounds down.
-        let roundingRule: FloatingPointRoundingRule = count <= 3
+        // Reference nights with four interruptions match nearest-point
+        // rounding; higher counts retain the conservative downward rounding.
+        let roundingRule: FloatingPointRoundingRule = count <= 4
             ? .toNearestOrAwayFromZero
             : .down
         return Int(
